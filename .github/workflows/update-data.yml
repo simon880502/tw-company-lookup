@@ -1,0 +1,35 @@
+name: 每日更新財報資料
+
+on:
+  schedule:
+    # 每天台灣時間 18:23 與 07:53（UTC 10:23、23:53）；收盤後與隔天早上各跑一次，確保資料完整
+    - cron: '23 10 * * *'
+    - cron: '53 23 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 下載證交所、櫃買中心資料
+        run: node scripts/update.mjs
+      - name: 提交變更
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
+          git commit -m "每日資料更新 $(TZ=Asia/Taipei date +%Y-%m-%d)"
+          git push

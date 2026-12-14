@@ -109,10 +109,11 @@ async function fromG0v(id) {
 const cache = new Map();
 async function lookup(id) {
   if (cache.has(id)) return cache.get(id);
+  // g0v API 允許瀏覽器直接讀取；經濟部 API 不允許跨網域，只當備援
   let rec, errs = [];
-  try { rec = await fromGcis(id); } catch (e) { errs.push(e.message); }
+  try { rec = await fromG0v(id); } catch (e) { errs.push(e.message); }
   if (rec === undefined) {
-    try { rec = await fromG0v(id); } catch (e) { errs.push(e.message); }
+    try { rec = await fromGcis(id); } catch (e) { errs.push(e.message); }
   }
   const out = rec ? { ...rec, warn: checksum(id) ? '' : '檢查碼不符' }
     : rec === null ? { id, notFound: true, warn: checksum(id) ? '' : '檢查碼不符' }
@@ -156,10 +157,12 @@ function card(r) {
 }
 
 function render() {
+  Fin.begin();
   $('#outBand').hidden = !results.length;
   $('#tbl tbody').innerHTML = results.map(row).join('');
   $('#cards').innerHTML = results.map(card).join('');
   $('#cmp').innerHTML = Fin.compare(results);
+  Fin.drawAll();
   $('#cnt').textContent = results.length;
   $('#sOk').textContent = results.filter(r => r.name).length;
   $('#sNo').textContent = results.filter(r => r.notFound || r.error).length;
@@ -196,7 +199,7 @@ async function run(text) {
   $('#go').disabled = false;
   const listed = results.filter(r => r.fin).length;
   $('#hint').textContent = `完成：共 ${ok.length} 筆，其中 ${listed} 家為上市櫃/興櫃公司，已附財務分析。` + (bad.length ? ` 略過格式錯誤：${bad.join('、')}` : '')
-    + (errs.length ? ` 注意：無法連線 ${errs.join('、')}，部分財報可能缺漏。` : '');
+    + (errs.length ? ` 注意：${errs.join('、')}` : '');
 }
 
 // ---------- export ----------
