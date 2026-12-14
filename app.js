@@ -127,18 +127,20 @@ const tag = r => r.error ? '<span class="tag bad">錯誤</span>'
   : r.notFound ? '<span class="tag warn">查無資料</span>'
   : `<span class="tag ${/核准設立|核准登記|營業中/.test(r.status || '') ? 'ok' : 'bad'}">${esc(r.status || '未知')}</span>`;
 
+const finCols = r => r.fin ? `<td><b>${esc(r.fin.code)}</b> <small>${esc(r.fin.market)}</small></td><td class="num">${r.fin.month && isFinite(r.fin.month.yoy) ? esc((r.fin.month.yoy > 0 ? '+' : '') + r.fin.month.yoy.toFixed(1) + '%') : '—'}</td>`
+  : `<td>${r.finDone ? '未上市櫃' : '…'}</td><td></td>`;
 function row(r) {
-  if (r.pending) return `<tr><td>${esc(r.id)}</td><td colspan="9">查詢中…</td></tr>`;
-  if (r.error || r.notFound) return `<tr><td>${esc(r.id)}</td><td colspan="9">${tag(r)} ${esc(r.error || '此統一編號查無登記資料')}${r.warn ? '（' + esc(r.warn) + '）' : ''}</td></tr>`;
+  if (r.pending) return `<tr><td>${esc(r.id)}</td><td colspan="11">查詢中…</td></tr>`;
+  if (r.error || r.notFound) return `<tr><td>${esc(r.id)}</td><td colspan="9">${tag(r)} ${esc(r.error || '此統一編號查無登記資料')}${r.warn ? '（' + esc(r.warn) + '）' : ''}</td>${finCols(r)}</tr>`;
   return `<tr><td>${esc(r.id)}</td><td>${esc(r.name)}<br><small>${esc(r.kind)}</small></td><td>${tag(r)}</td>
     <td class="num">${esc(money(r.capital))}</td><td class="num">${esc(money(r.paidIn))}</td><td>${esc(r.rep)}</td>
-    <td class="addr">${esc(r.addr)}</td><td>${esc(r.setup)}</td><td>${esc(r.changed)}</td><td>${esc(r.org)}</td></tr>`;
+    <td class="addr">${esc(r.addr)}</td><td>${esc(r.setup)}</td><td>${esc(r.changed)}</td><td>${esc(r.org)}</td>${finCols(r)}</tr>`;
 }
 
 function card(r) {
   if (r.pending) return `<article class="card"><div class="id">${esc(r.id)}</div><p>查詢中…</p></article>`;
   if (r.error || r.notFound) return `<article class="card"><h3>${tag(r)}</h3><div class="id">${esc(r.id)}</div>
-    <p class="${r.error ? 'err' : ''}">${esc(r.error || '此統一編號查無公司或商業登記資料。')}${r.warn ? '（' + esc(r.warn) + '）' : ''}</p></article>`;
+    <p class="${r.error ? 'err' : ''}">${esc(r.error || '此統一編號查無公司或商業登記資料。')}${r.warn ? '（' + esc(r.warn) + '）' : ''}</p>${Fin.section(r.fin)}</article>`;
   const f = [['類別', r.kind], ['狀態', null], ['資本總額', money(r.capital) && money(r.capital) + ' 元'],
     ['實收資本額', money(r.paidIn) && money(r.paidIn) + ' 元'], ['代表人', r.rep], ['所在地', r.addr],
     ['核准設立', r.setup], ['最後變更', r.changed], ['登記機關', r.org], ['資料來源', r.source]];
@@ -150,13 +152,14 @@ function card(r) {
   const items = r.items.length ? `<details><summary>所營事業（${r.items.length}）</summary><ul>
       ${r.items.map(i => `<li>${i.code ? esc(i.code) + ' ' : ''}${esc(i.desc)}</li>`).join('')}</ul></details>` : '';
   return `<article class="card"><h3>${esc(r.name)}</h3><div class="id">統一編號 ${esc(r.id)}${r.warn ? ' · ' + esc(r.warn) : ''}</div>
-    <dl>${dl}</dl>${dirs}${items}</article>`;
+    <dl>${dl}</dl>${Fin.section(r.fin)}${dirs}${items}</article>`;
 }
 
 function render() {
   $('#outBand').hidden = !results.length;
   $('#tbl tbody').innerHTML = results.map(row).join('');
   $('#cards').innerHTML = results.map(card).join('');
+  $('#cmp').innerHTML = Fin.compare(results);
   $('#cnt').textContent = results.length;
   $('#sOk').textContent = results.filter(r => r.name).length;
   $('#sNo').textContent = results.filter(r => r.notFound || r.error).length;
@@ -185,8 +188,15 @@ async function run(text) {
   };
   render();
   await Promise.all(Array.from({ length: Math.min(3, ok.length) }, worker));
+  $('#hint').textContent = '正在比對上市櫃公司並載入財報資料…（第一次約需數秒）';
+  let errs = [];
+  try { errs = await Fin.enrich(results, (n, t) => { $('#hint').textContent = `載入財報資料 ${n}/${t}…`; }); } catch {}
+  results.forEach(r => r.finDone = true);
+  render();
   $('#go').disabled = false;
-  $('#hint').textContent = `完成：共 ${ok.length} 筆。` + (bad.length ? ` 略過格式錯誤：${bad.join('、')}` : '');
+  const listed = results.filter(r => r.fin).length;
+  $('#hint').textContent = `完成：共 ${ok.length} 筆，其中 ${listed} 家為上市櫃/興櫃公司，已附財務分析。` + (bad.length ? ` 略過格式錯誤：${bad.join('、')}` : '')
+    + (errs.length ? ` 注意：無法連線 ${errs.join('、')}，部分財報可能缺漏。` : '');
 }
 
 // ---------- export ----------
@@ -196,6 +206,7 @@ const flat = r => ({
   核准設立日期: r.setup || '', 最後核准變更日期: r.changed || '', 登記機關: r.org || '',
   董監事: (r.directors || []).map(d => `${d.title || ''} ${d.name || ''}${d.juristic ? '（' + d.juristic + '）' : ''}`.trim()).join('；'),
   所營事業: (r.items || []).map(i => `${i.code || ''} ${i.desc || ''}`.trim()).join('；'),
+  ...Fin.flat(r.fin),
   備註: [r.warn, r.error].filter(Boolean).join('；')
 });
 const finished = () => results.filter(r => !r.pending);

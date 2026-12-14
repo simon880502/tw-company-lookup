@@ -6,9 +6,11 @@
 - 顯示公司名稱、狀態、資本總額、實收資本額、代表人、所在地、核准設立／變更日期、登記機關、董監事、所營事業
 - 查不到「公司」時會自動改查「商業（行號）」登記
 - 匯出：下載 CSV（Excel 可直接開啟）、下載 JSON、複製表格（貼到 Excel／Google 試算表）、列印
+- **財報分析**（上市／上櫃／興櫃公司）：以統編自動對應股票代號，顯示月營收（月增、年增、累計）、最新一季損益與資產負債、毛利率、營業利益率、淨利率、ROE（年化）、負債比、流動比率、本益比、股價淨值比、殖利率
+- 一次查詢多家上市櫃公司時，自動產生「財務比較」長條圖
 - 可用網址分享查詢：`?ids=22099131,04541302`
 
-資料來源：經濟部商工行政資料開放平臺 API（data.gcis.nat.gov.tw）；連線失敗時改用 g0v 公司資料 API（company.g0v.ronny.tw）。
+資料來源：經濟部商工行政資料開放平臺 API（data.gcis.nat.gov.tw）；連線失敗時改用 g0v 公司資料 API（company.g0v.ronny.tw）；財報與行情來自臺灣證券交易所 OpenAPI（openapi.twse.com.tw）與證券櫃檯買賣中心 OpenAPI（www.tpex.org.tw/openapi）。財務指標為自動計算，僅供參考，非投資建議。
 
 ## 部署
 已設定 GitHub Pages（main 分支根目錄）。本機測試：`python3 -m http.server` 後開啟 http://localhost:8000

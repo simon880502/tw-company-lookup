@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16191c">
 <title>小花花幫手</title>
-<meta name="description" content="輸入台灣公司統一編號，一次查詢多家公司的登記資料：公司名稱、狀態、資本額、代表人、地址、設立日期、董監事與所營事業。支援手機與電腦，可匯出 CSV。">
+<meta name="description" content="輸入台灣公司統一編號，一次查詢多家公司的登記資料；上市櫃公司附月營收、最新一季財報、毛利率、ROE、本益比等指標與多家比較。支援手機與電腦，可匯出 CSV。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -14,7 +14,7 @@
 <header class="band top">
   <div class="wrap">
     <h1>小花花幫手</h1>
-    <p class="lead">統編查詢：輸入一個或多個統一編號，查詢經濟部商工登記公示資料。</p>
+    <p class="lead">輸入一個或多個統一編號，查詢公司登記資料；上市櫃公司另附月營收、最新財報與關鍵財務指標分析。</p>
   </div>
 </header>
 
@@ -57,10 +57,11 @@
       </div>
       <div class="scroll tablewrap">
         <table id="tbl">
-          <thead><tr><th>統一編號</th><th>名稱</th><th>狀態</th><th>資本總額</th><th>實收資本額</th><th>代表人</th><th>所在地</th><th>核准設立</th><th>最後變更</th><th>登記機關</th></tr></thead>
+          <thead><tr><th>統一編號</th><th>名稱</th><th>狀態</th><th>資本總額</th><th>實收資本額</th><th>代表人</th><th>所在地</th><th>核准設立</th><th>最後變更</th><th>登記機關</th><th>股票代號</th><th>月營收年增</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
+      <div id="cmp" class="cmpwrap"></div>
       <div id="cards" class="cards"></div>
     </div>
   </section>
@@ -68,10 +69,11 @@
 
 <footer class="band foot">
   <div class="wrap">
-    <p>資料來源：經濟部商工行政資料開放平臺（data.gcis.nat.gov.tw）；若無法連線則改用 g0v 公司資料 API（company.g0v.ronny.tw）。資料以官方公示為準，僅供參考。</p>
+    <p>資料來源：經濟部商工行政資料開放平臺（data.gcis.nat.gov.tw），無法連線時改用 g0v 公司資料 API；財報與行情來自臺灣證券交易所、證券櫃檯買賣中心 OpenAPI。資料以官方公告為準，財務指標為自動計算，僅供參考，非投資建議。</p>
   </div>
 </footer>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="fin.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
