@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16191c">
+<title>統編查詢</title>
+<meta name="description" content="輸入台灣公司統一編號，一次查詢多家公司的登記資料：公司名稱、狀態、資本額、代表人、地址、設立日期、董監事與所營事業。支援手機與電腦，可匯出 CSV。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>統編查詢</h1>
+    <p class="lead">輸入一個或多個統一編號，查詢經濟部商工登記公示資料。</p>
+  </div>
+</header>
+
+<main>
+  <section class="band input">
+    <div class="wrap grid">
+      <form id="f" class="panel" autocomplete="off">
+        <label for="ids">統一編號（可一次輸入多個，用空白、逗號或換行分隔）</label>
+        <textarea id="ids" rows="5" inputmode="numeric" placeholder="例：22099131&#10;04541302&#10;20828393"></textarea>
+        <div class="row">
+          <button id="go" type="submit" class="primary">查詢</button>
+          <button id="sample" type="button">填入範例</button>
+          <button id="clear" type="button">清除</button>
+        </div>
+        <p id="hint" class="hint" aria-live="polite"></p>
+      </form>
+      <aside class="readout panel dark">
+        <div class="big" id="cnt">0</div>
+        <div class="cap">已查詢公司</div>
+        <div class="bar"><i id="prog"></i></div>
+        <ul class="stat">
+          <li><b id="sOk">0</b>查到</li>
+          <li><b id="sNo">0</b>查無</li>
+          <li><b id="sBad">0</b>格式錯誤</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="band out" id="outBand" hidden>
+    <div class="wrap">
+      <div class="toolbar">
+        <h2>查詢結果</h2>
+        <div class="row">
+          <button id="csv" type="button">下載 CSV</button>
+          <button id="json" type="button">下載 JSON</button>
+          <button id="copy" type="button">複製表格</button>
+          <button id="print" type="button">列印</button>
+        </div>
+      </div>
+      <div class="scroll tablewrap">
+        <table id="tbl">
+          <thead><tr><th>統一編號</th><th>名稱</th><th>狀態</th><th>資本總額</th><th>實收資本額</th><th>代表人</th><th>所在地</th><th>核准設立</th><th>最後變更</th><th>登記機關</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="cards" class="cards"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p>資料來源：經濟部商工行政資料開放平臺（data.gcis.nat.gov.tw）；若無法連線則改用 g0v 公司資料 API（company.g0v.ronny.tw）。資料以官方公示為準，僅供參考。</p>
+  </div>
+</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
