@@ -211,10 +211,10 @@ $('#csv').addEventListener('click', () => {
   const rows = finished().map(flat); if (!rows.length) return;
   const h = Object.keys(rows[0]);
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  save(`統編查詢_${stamp()}.csv`, 'text/csv;charset=utf-8', '﻿' + [h.map(q).join(','), ...rows.map(r => h.map(k => q(r[k])).join(','))].join('\r\n'));
+  save(`小花花幫手_${stamp()}.csv`, 'text/csv;charset=utf-8', '﻿' + [h.map(q).join(','), ...rows.map(r => h.map(k => q(r[k])).join(','))].join('\r\n'));
 });
 $('#json').addEventListener('click', () => {
-  save(`統編查詢_${stamp()}.json`, 'application/json', JSON.stringify(finished().map(({ pending, ...r }) => r), null, 2));
+  save(`小花花幫手_${stamp()}.json`, 'application/json', JSON.stringify(finished().map(({ pending, ...r }) => r), null, 2));
 });
 $('#copy').addEventListener('click', async () => {
   const rows = finished().map(flat); if (!rows.length) return;
