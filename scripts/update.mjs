@@ -14,14 +14,21 @@ const MARKETS = {
   上櫃: { basic: [TPEX + '/mopsfin_t187ap03_O'], rev: [TPEX + '/mopsfin_t187ap05_O'],
     inc: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap06_O_${s}`), bal: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap07_O_${s}`),
     val: [TPEX + '/tpex_mainboard_peratio_analysis'], px: [TPEX + '/tpex_mainboard_daily_close_quotes'] },
-  興櫃: { basic: [TPEX + '/mopsfin_t187ap03_R'], rev: [], inc: [], bal: [], val: [], px: [] }
+  興櫃: { basic: [TPEX + '/mopsfin_t187ap03_R'], rev: [], inc: [], bal: [], val: [], px: [] },
+  // 公開發行但未上市櫃（例如金控旗下銀行、大型未上市公司）
+  公開發行: { basic: [TWSE + '/opendata/t187ap03_P'], rev: [TWSE + '/opendata/t187ap05_P'],
+    inc: SUFFIX.map(s => `${TWSE}/opendata/t187ap06_X_${s}`), bal: SUFFIX.map(s => `${TWSE}/opendata/t187ap07_X_${s}`), val: [], px: [] }
 };
 const INDUSTRY = {'01':'水泥工業','02':'食品工業','03':'塑膠工業','04':'紡織纖維','05':'電機機械','06':'電器電纜','08':'玻璃陶瓷','09':'造紙工業','10':'鋼鐵工業','11':'橡膠工業','12':'汽車工業','14':'建材營造','15':'航運業','16':'觀光餐旅','17':'金融保險','18':'貿易百貨','19':'綜合','20':'其他','21':'化學工業','22':'生技醫療','23':'油電燃氣','24':'半導體業','25':'電腦及週邊設備','26':'光電業','27':'通信網路','28':'電子零組件','29':'電子通路','30':'資訊服務','31':'其他電子','32':'文化創意','33':'農業科技','34':'電子商務','35':'綠能環保','36':'數位雲端','37':'運動休閒','38':'居家生活','80':'管理股票','91':'存託憑證'};
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = [];
+let lastReq = 0;
 async function get(url) {
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= 5; i++) {
+    // 每次請求至少間隔 1.5 秒，避免觸發證交所的流量保護（會回 307）
+    const wait = lastReq + 1500 - Date.now(); if (wait > 0) await sleep(wait);
+    lastReq = Date.now();
     try {
       const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(120000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -31,7 +38,7 @@ async function get(url) {
       return Array.isArray(j) ? j : [];
     } catch (e) {
       console.warn(`  第 ${i} 次失敗 ${url}: ${e.message}`);
-      if (i < 4) await sleep(3000 * i);
+      if (i < 5) await sleep(10000 * i);
     }
   }
   failed.push(url);
@@ -58,7 +65,8 @@ const K = {
   rev: [/營業收入-當月營收/], revPrev: [/營業收入-上月營收/], revLY: [/營業收入-去年當月營收/],
   mom: [/上月比較增減/], yoy: [/去年同月增減/], cum: [/累計營業收入-當月累計營收/], cumLY: [/累計營業收入-去年累計營收/], cumYoy: [/前期比較增減/],
   year: [/^年度$|^Year$/i], q: [/^季別$|^Season$/i],
-  revenue: [/^營業收入(合計)?$/, /^收益(合計)?$/, /^收入(合計)?$/, /^淨收益$/, /^利息淨收益$/],
+  revenue: [/^營業收入(合計)?$/, /^收益(合計)?$/, /^收入(合計)?$/, /^淨收益$/],
+  nii: [/^利息淨收益$/], nonii: [/^利息以外淨(損益|收益)$/],
   gross: [/^營業毛利\(毛損\)淨額$/, /^營業毛利\(毛損\)$/],
   op: [/^營業利益\(損失\)$/],
   ni: [/^本期淨利\(淨損\)$/, /^本期稅後淨利\(淨損\)$/, /^繼續營業單位本期淨利\(淨損\)$/],
@@ -92,6 +100,7 @@ function upsert(arr, key, rec, keyName) {
 async function main() {
   await mkdir('data/co', { recursive: true });
   const index = {};
+  const done = new Set();
   let count = 0;
   for (const [market, src] of Object.entries(MARKETS)) {
     console.log(`== ${market}`);
@@ -103,7 +112,9 @@ async function main() {
       const ind = str(P(b, 'industry'));
       const industry = INDUSTRY[ind.padStart(2, '0')] || ind;
       const short = str(P(b, 'short')) || str(P(b, 'name'));
-      if (ban) index[ban.padStart(8, '0')] = [code, market, short, industry];
+      if (done.has(code)) continue;   // 同一代號已在前面的市場處理過
+      done.add(code);
+      if (ban && !index[ban.padStart(8, '0')]) index[ban.padStart(8, '0')] = [code, market, short, industry];
 
       const file = `data/co/${code}.json`;
       let co = {};
@@ -132,7 +143,10 @@ async function main() {
       const i = inc.get(code), s = bal.get(code);
       if (i || s) {
         const y = num(P(i || s, 'year')), q = num(P(i || s, 'q'));
-        const rec = { y, q, revenue: num(P(i, 'revenue')), gross: num(P(i, 'gross')), op: num(P(i, 'op')),
+        // 銀行業沒有「營業收入」，以 利息淨收益 + 利息以外淨損益 作為淨收益
+        let revenue = num(P(i, 'revenue'));
+        if (revenue == null && i) { const a = num(P(i, 'nii')), b2 = num(P(i, 'nonii')); if (a != null || b2 != null) revenue = (a || 0) + (b2 || 0); }
+        const rec = { y, q, revenue, gross: num(P(i, 'gross')), op: num(P(i, 'op')),
           ni: num(P(i, 'ni')), niP: num(P(i, 'niP')), eps: num(P(i, 'eps')),
           assets: num(P(s, 'assets')), liab: num(P(s, 'liab')), equity: num(P(s, 'equity')), eqP: num(P(s, 'eqP')),
           ca: num(P(s, 'ca')), cl: num(P(s, 'cl')), bvps: num(P(s, 'bvps')) };

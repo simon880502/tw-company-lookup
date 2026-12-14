@@ -129,7 +129,7 @@ const tag = r => r.error ? '<span class="tag bad">錯誤</span>'
   : `<span class="tag ${/核准設立|核准登記|營業中/.test(r.status || '') ? 'ok' : 'bad'}">${esc(r.status || '未知')}</span>`;
 
 const finCols = r => r.fin ? `<td><b>${esc(r.fin.code)}</b> <small>${esc(r.fin.market)}</small></td><td class="num">${r.fin.month && isFinite(r.fin.month.yoy) ? esc((r.fin.month.yoy > 0 ? '+' : '') + r.fin.month.yoy.toFixed(1) + '%') : '—'}</td>`
-  : `<td>${r.finDone ? '未上市櫃' : '…'}</td><td></td>`;
+  : `<td>${r.finDone ? '非公開發行' : '…'}</td><td></td>`;
 function row(r) {
   if (r.pending) return `<tr><td>${esc(r.id)}</td><td colspan="11">查詢中…</td></tr>`;
   if (r.error || r.notFound) return `<tr><td>${esc(r.id)}</td><td colspan="9">${tag(r)} ${esc(r.error || '此統一編號查無登記資料')}${r.warn ? '（' + esc(r.warn) + '）' : ''}</td>${finCols(r)}</tr>`;
@@ -198,7 +198,7 @@ async function run(text) {
   render();
   $('#go').disabled = false;
   const listed = results.filter(r => r.fin).length;
-  $('#hint').textContent = `完成：共 ${ok.length} 筆，其中 ${listed} 家為上市櫃/興櫃公司，已附財務分析。` + (bad.length ? ` 略過格式錯誤：${bad.join('、')}` : '')
+  $('#hint').textContent = `完成：共 ${ok.length} 筆，其中 ${listed} 家為上市櫃、興櫃或公開發行公司，已附財務分析。` + (bad.length ? ` 略過格式錯誤：${bad.join('、')}` : '')
     + (errs.length ? ` 注意：${errs.join('、')}` : '');
 }
 
