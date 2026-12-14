@@ -14,7 +14,10 @@ const MARKETS = {
   上櫃: { basic: [TPEX + '/mopsfin_t187ap03_O'], rev: [TPEX + '/mopsfin_t187ap05_O'],
     inc: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap06_O_${s}`), bal: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap07_O_${s}`),
     val: [TPEX + '/tpex_mainboard_peratio_analysis'], px: [TPEX + '/tpex_mainboard_daily_close_quotes'] },
-  興櫃: { basic: [TPEX + '/mopsfin_t187ap03_R'], rev: [], inc: [], bal: [], val: [], px: [] },
+  // 興櫃公司只強制公布半年報與年報，Q1、Q3 只有自願公布的公司才有
+  興櫃: { basic: [TPEX + '/mopsfin_t187ap03_R'], rev: [TPEX + '/t187ap05_R'],
+    inc: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap06_U_${s}`), bal: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap07_U_${s}`),
+    val: [], px: [TPEX + '/tpex_esb_latest_statistics'] },
   // 公開發行但未上市櫃（例如金控旗下銀行、大型未上市公司）
   公開發行: { basic: [TWSE + '/opendata/t187ap03_P'], rev: [TWSE + '/opendata/t187ap05_P'],
     inc: SUFFIX.map(s => `${TWSE}/opendata/t187ap06_X_${s}`), bal: SUFFIX.map(s => `${TWSE}/opendata/t187ap07_X_${s}`), val: [], px: [] }
@@ -77,7 +80,7 @@ const K = {
   ca: [/^流動資產(合計)?$/], cl: [/^流動負債(合計)?$/], bvps: [/每股參考淨值/],
   date: [/^出表日期$|^Date$/i],
   pe: [/^PEratio$|^PriceEarningRatio$/i], yld: [/^DividendYield$|^YieldRatio$/i], pb: [/^PBratio$|^PriceBookRatio$/i],
-  close: [/^ClosingPrice$|^Close$/i], chg: [/^Change$/i]
+  close: [/^ClosingPrice$|^Close$|^LatestPrice$/i], chg: [/^Change$/i]
 };
 const P = (o, k) => pick(o, K[k]);
 const codeOf = o => str(P(o, 'code'));
