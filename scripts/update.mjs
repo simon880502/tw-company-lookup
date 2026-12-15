@@ -17,7 +17,7 @@ const MARKETS = {
   // 興櫃公司只強制公布半年報與年報，Q1、Q3 只有自願公布的公司才有
   興櫃: { basic: [TPEX + '/mopsfin_t187ap03_R'], rev: [TPEX + '/t187ap05_R'],
     inc: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap06_U_${s}`), bal: SUFFIX.map(s => `${TPEX}/mopsfin_t187ap07_U_${s}`),
-    val: [], px: [TPEX + '/tpex_esb_latest_statistics'] },
+    val: [], px: [TPEX + '/tpex_esb_latest_statistics'], eps: [TPEX + '/tpex_esb_eps_rank'] },
   // 公開發行但未上市櫃（例如金控旗下銀行、大型未上市公司）
   公開發行: { basic: [TWSE + '/opendata/t187ap03_P'], rev: [TWSE + '/opendata/t187ap05_P'],
     inc: SUFFIX.map(s => `${TWSE}/opendata/t187ap06_X_${s}`), bal: SUFFIX.map(s => `${TWSE}/opendata/t187ap07_X_${s}`), val: [], px: [] }
@@ -79,6 +79,7 @@ const K = {
   equity: [/^權益總(額|計)$/, /^權益合計$/], eqP: [/^歸屬於母公司業主之權益(合計)?$/],
   ca: [/^流動資產(合計)?$/], cl: [/^流動負債(合計)?$/], bvps: [/每股參考淨值/],
   date: [/^出表日期$|^Date$/i],
+  epsR: [/^EPS$/],
   pe: [/^PEratio$|^PriceEarningRatio$/i], yld: [/^DividendYield$|^YieldRatio$/i], pb: [/^PBratio$|^PriceBookRatio$/i],
   close: [/^ClosingPrice$|^Close$|^LatestPrice$/i], chg: [/^Change$/i]
 };
@@ -92,6 +93,33 @@ async function all(urls) {
     for (const r of rows || []) { const c = codeOf(r); if (c && !out.has(c)) out.set(c, r); }
   }
   return out;
+}
+
+// 興櫃「EPS 排名」是最近一次「必須公布」的財報：半年報（Q2 累計）或年報（Q4）。
+// 依台灣日期推斷期間：9～12 月為今年上半年；1～3 月為去年上半年；4～8 月為去年全年。
+function mandatoryPeriod() {
+  const t = new Date(Date.now() + 8 * 3600e3), y = t.getUTCFullYear() - 1911, m = t.getUTCMonth() + 1;
+  return m >= 9 ? { y, q: 2 } : m <= 3 ? { y: y - 1, q: 2 } : { y: y - 1, q: 4 };
+}
+// 沒有官方本益比時（興櫃），以最近一期 EPS 年化估算
+function estimate(co, rankEps) {
+  const cands = [];
+  if (co.q && co.q.eps != null && co.q.y && co.q.q) cands.push({ y: co.q.y, q: co.q.q, eps: co.q.eps });
+  if (rankEps != null) {
+    let p = mandatoryPeriod();
+    if (co.q && co.q.eps != null && Math.abs(co.q.eps - rankEps) < 0.005) p = { y: co.q.y, q: co.q.q };
+    cands.push({ ...p, eps: rankEps });
+  }
+  if (!cands.length) return null;
+  const b = cands.sort((a, c) => (c.y * 10 + c.q) - (a.y * 10 + a.q))[0];
+  const annual = b.eps * 4 / b.q;
+  const close = co.price?.close;
+  const bvps = co.q?.bvps;
+  return {
+    basis: b, annualEps: +annual.toFixed(2),
+    pe: close > 0 && annual > 0 ? +(close / annual).toFixed(2) : null,
+    pb: close > 0 && bvps > 0 ? +(close / bvps).toFixed(2) : null
+  };
 }
 
 const ymAdd = (ym, d) => { const y = Math.floor(ym / 100), m = ym % 100 - 1 + d; return (y + Math.floor(m / 12)) * 100 + ((m % 12) + 12) % 12 + 1; };
@@ -110,6 +138,7 @@ async function main() {
     const basic = await all(src.basic);
     if (!basic.size) { console.warn(`  ${market} 基本資料取得失敗，略過`); continue; }
     const [rev, inc, bal, val, px] = [await all(src.rev), await all(src.inc), await all(src.bal), await all(src.val), await all(src.px)];
+    const epsRank = await all(src.eps || []);
     for (const [code, b] of basic) {
       const ban = str(P(b, 'ban')).replace(/\D/g, '');
       const ind = str(P(b, 'industry'));
@@ -160,7 +189,16 @@ async function main() {
       const v = val.get(code), p = px.get(code);
       if (v || p) {
         const d = num(P(p || v, 'date'));
-        co.price = { d, close: num(P(p, 'close')), chg: num(P(p, 'chg')), pe: num(P(v, 'pe')), pb: num(P(v, 'pb')), yld: num(P(v, 'yld')) };
+        // 興櫃股票當天沒有成交時成交價為 0，改用當日均價或前一日均價
+        let close = num(P(p, 'close'));
+        if (!(close > 0)) close = num(pick(p, [/^Average$/i])) || num(pick(p, [/^PreviousAveragePrice$/i]));
+        if (!(close > 0)) close = null;
+        co.price = { d, close, chg: num(P(p, 'chg')), pe: num(P(v, 'pe')), pb: num(P(v, 'pb')), yld: num(P(v, 'yld')) };
+        delete co.est;
+        if (co.price.pe == null && market === '興櫃') {
+          const e = estimate(co, num(P(epsRank.get(code), 'epsR')));
+          if (e) { co.est = e; co.price.pe = e.pe; co.price.pb = e.pb; }
+        }
         if (d) { upsert(h.d, d, { d, c: co.price.close, pe: co.price.pe, pb: co.price.pb, y: co.price.yld }, 'd'); h.d.sort((a, b) => a.d - b.d); if (h.d.length > 2000) h.d = h.d.slice(-2000); }
       }
       co.hist = h;

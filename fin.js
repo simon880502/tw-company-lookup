@@ -46,7 +46,7 @@ function build(co) {
   const q = co.q, m = co.month, p = co.price || {};
   const f = {
     market: co.market, code: co.code, short: co.short, industry: co.industry, listDate: co.listDate,
-    close: p.close, chg: p.chg, pe: p.pe, pb: p.pb, yld: p.yld, priceDate: p.d,
+    close: p.close, chg: p.chg, pe: p.pe, pb: p.pb, yld: p.yld, priceDate: p.d, est: co.est || null,
     month: m ? { ym: m.ym, cur: m.rev, prev: m.prev, ly: m.ly, mom: m.mom, yoy: m.yoy, cum: m.cum, cumYoy: m.cumYoy } : null,
     q: q ? { year: q.y, q: q.q, revenue: q.revenue, gross: q.gross, op: q.op, ni: q.ni, niParent: q.niP, eps: q.eps,
       assets: q.assets, liab: q.liab, equity: q.equity, eqParent: q.eqP, ca: q.ca, cl: q.cl } : null,
@@ -189,7 +189,7 @@ function section(f) {
   const m = f.month, q = f.q, r = f.ratio || {};
   const head = `<div class="fhead"><span class="tag mk">${esc(f.market)}</span> <b>${esc(f.code)}</b> ${esc(f.short)}
     ${f.industry ? `<span class="muted">· ${esc(f.industry)}</span>` : ''}
-    ${ok(f.close) ? `<span class="px">收盤 <b>${f.close.toLocaleString('zh-TW')}</b> <span class="${cls(f.chg)}">${ok(f.chg) && f.chg ? (f.chg > 0 ? '▲' : '▼') + Math.abs(f.chg) : ''}</span></span>` : ''}</div>`;
+    ${ok(f.close) ? `<span class="px">${f.market === '興櫃' ? '成交價' : '收盤'} <b>${f.close.toLocaleString('zh-TW')}</b> <span class="${cls(f.chg)}">${ok(f.chg) && f.chg ? (f.chg > 0 ? '▲' : '▼') + Math.abs(f.chg) : ''}</span></span>` : ''}</div>`;
   const kpi = (label, v, s) => `<div class="kpi"><div class="kl">${label}</div><div class="kv">${v}</div>${s ? `<div class="ks">${s}</div>` : ''}</div>`;
   const rev = m ? `<h4>月營收 · ${esc(ymTxt(m.ym))}</h4>
     <div class="kpis">${kpi('當月營收', esc(amt(m.cur)), `月增 <b class="${cls(m.mom)}">${pct(m.mom)}</b> · 年增 <b class="${cls(m.yoy)}">${pct(m.yoy)}</b>`)}
@@ -201,9 +201,15 @@ function section(f) {
     <h4>關鍵指標</h4>
     ${bars([{ label: '毛利率', v: r.gm }, { label: '營業利益率', v: r.om }, { label: '淨利率', v: r.nm }, { label: 'ROE（年化）', v: r.roe }], v => pctP(v))}
     ${bars([{ label: '負債比', v: r.debt }, { label: '流動比率', v: r.cur }], v => pctP(v, 0))}` : '';
-  const valn = [ok(f.pe) && kpi('本益比', x2(f.pe)), ok(f.pb) && kpi('股價淨值比', x2(f.pb)), ok(f.yld) && kpi('殖利率', pctP(f.yld, 2))].filter(Boolean).join('');
+  const e = f.est, eb = e && e.basis;
+  const ebTxt = eb ? `${eb.y + 1911} 年${eb.q === 4 ? '全年' : eb.q === 2 ? '上半年' : `前 ${eb.q} 季`} EPS ${x2(eb.eps)} 元` : '';
+  const valn = e ? [
+      kpi('本益比（估）', ok(f.pe) ? x2(f.pe) : ok(e.annualEps) && e.annualEps <= 0 ? '虧損' : '—', eb ? `年化 EPS ${x2(e.annualEps)} 元` : ''),
+      ok(f.pb) && kpi('股價淨值比（估）', x2(f.pb))].filter(Boolean).join('')
+    : [ok(f.pe) && kpi('本益比', x2(f.pe)), ok(f.pb) && kpi('股價淨值比', x2(f.pb)), ok(f.yld) && kpi('殖利率', pctP(f.yld, 2))].filter(Boolean).join('');
+  const estNote = e ? `<p class="note">興櫃公司沒有官方本益比，此處以 ${esc(ebTxt)} 換算全年（× 4 ÷ 季數）後估算：本益比 = 最新成交價 ÷ 年化 EPS；股價淨值比 = 成交價 ÷ 每股淨值。興櫃公司沒有公開的股利資料，因此不提供殖利率。</p>` : '';
   const none = !m && !q && !valn ? '<p class="muted">已找到股票代號，但目前沒有財報數字（可能尚未公布）。</p>' : '';
-  return `<section class="fin">${head}${rev}${pl}${valn ? `<h4>估值${f.priceDate ? ` · ${esc(dTxt(f.priceDate))}` : ''}</h4><div class="kpis">${valn}</div>` : ''}${none}
+  return `<section class="fin">${head}${rev}${pl}${valn ? `<h4>估值${f.priceDate ? ` · ${esc(dTxt(f.priceDate))}` : ''}</h4><div class="kpis">${valn}</div>${estNote}` : ''}${none}
     ${trends(f)}
     <p class="note">金額由千元換算；ROE 以淨利年化估算。資料來源：臺灣證券交易所、證券櫃檯買賣中心 OpenAPI${updated ? `，更新於 ${esc(new Date(updated).toLocaleString('zh-TW', { hour12: false }))}` : ''}。自動計算僅供參考，非投資建議。</p></section>`;
 }
@@ -212,7 +218,7 @@ const METRICS = [
   ['月營收年增率', f => f.month?.yoy, pct], ['累計營收年增率', f => f.month?.cumYoy, pct],
   ['毛利率', f => f.ratio?.gm, pctP], ['營業利益率', f => f.ratio?.om, pctP], ['淨利率', f => f.ratio?.nm, pctP],
   ['ROE（年化）', f => f.ratio?.roe, pctP], ['EPS（累計）', f => f.q?.eps, x2], ['負債比', f => f.ratio?.debt, pctP],
-  ['本益比', f => f.pe, x2], ['殖利率', f => f.yld, v => pctP(v, 2)], ['當月營收', f => f.month?.cur, amt]
+  ['本益比（興櫃為估算）', f => f.pe, x2], ['殖利率', f => f.yld, v => pctP(v, 2)], ['當月營收', f => f.month?.cur, amt]
 ];
 function overlay(title, fs, rows, keyOf, labelOf, val, fmt, axis) {
   const keys = [...new Set(fs.flatMap(r => rows(r.fin).map(keyOf)))].sort((a, b) => a - b);
@@ -227,7 +233,7 @@ function compare(list) {
   const blocks = METRICS.map(([name, get, fmt]) => {
     const rows = fs.map(r => ({ label: label(r), v: get(r.fin) })).filter(x => ok(x.v));
     if (rows.length < 2) return '';
-    const best = rows.reduce((a, b) => (name === '負債比' || name === '本益比' ? b.v < a.v : b.v > a.v) ? b : a);
+    const best = rows.reduce((a, b) => (name === '負債比' || name.startsWith('本益比') ? b.v < a.v : b.v > a.v) ? b : a);
     best.hi = 1;
     return `<div class="cmp"><h4>${name}</h4>${bars(rows, fmt)}</div>`;
   }).join('');
